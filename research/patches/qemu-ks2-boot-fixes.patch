@@ -1,8 +1,40 @@
 diff --git a/contrib/plugins/k1hle.c b/contrib/plugins/k1hle.c
-index c2102069..ab209acf 100644
+index c2102069..39881070 100644
 --- a/contrib/plugins/k1hle.c
 +++ b/contrib/plugins/k1hle.c
-@@ -93,8 +93,9 @@ static void wrm(uint32_t a, const void *p, size_t n)
+@@ -8,9 +8,16 @@
+  *    the firmware reads it through its own FTL; the plugin used to serve
+  *    it from a host directory at CFileSystemService's Open/Close/Read/
+  *    Seek/GetSize.
+- * 2. (gone) SRIC result OK: the KP's SRIC boots on the board's model (io.c)
+- *    as the K-1 II's does; the plugin used to rewrite its NG event 0x11003
+- *    to OK 0x11002 at the KP's startup listener 0x404e0088.
++ * 2. (gone for k1/kp; sric=ok opt-in for ks2) SRIC result OK: the KP's SRIC
++ *    boots on the board's model (io.c) as the K-1 II's does; the plugin used
++ *    to rewrite its NG event 0x11003 to OK 0x11002 at the KP's startup
++ *    listener 0x404e0088. The K-S2's SRIC uses a different boot protocol
++ *    (OutCmd:f5) io.c does not model, so its boot/handshake fail and the
++ *    startup-mode decider FUN_40434688 returns 3 = DspOnly (it returns 3 iff
++ *    its SRIC-flag bytes param_3[0]/[1] are zero; RE'd with Ghidra, see
++ *    research/FINDINGS.md). sric=ok forces that decider to return mode 2
++ *    (a non-DspOnly, SRIC-partial result) plus its side-effect store, so a
++ *    door-open ProductMode is reachable without a working SRIC boot.
+  * 3. (gone) First-boot markers: the plugin wrote 0xA55A5AA5 into three
+  *    CUserDataInfo flags (0x429ae0e0/e4/f8) on every entry to FUN_40460bf0,
+  *    so the GUI started in mode 1, not language select. The launcher now
+@@ -39,8 +46,9 @@
+  *    0x404A8290) for cause 1, auto power off. ponytail: RAM copy only, as
+  *    before, so nothing of it is saved: the setting holds for the runs that
+  *    pass the option; the launcher's FIRST_BOOT=skip passes it.
+- * Args: model=k1 (default, K-1 II 2.51) or model=kp (KP 1.31), matching
+- *       the machine (-M pentax-k1ii / pentax-kp); first-boot=skip.
++ * Args: model=k1 (default, K-1 II 2.51), model=kp (KP 1.31) or model=ks2
++ *       (K-S2 1.20), matching the machine (-M pentax-k1ii / pentax-kp /
++ *       pentax-ks2); first-boot=skip; sric=ok (ks2 only).
+  * Build: see prime-iv/emulator/EMULATION.md. SPDX-License-Identifier: GPL-2.0-or-later
+  */
+ #include <glib.h>
+@@ -93,14 +101,40 @@ static void wrm(uint32_t a, const void *p, size_t n)
  }
  
  /* first-boot=skip: [model][0] mode select (MARK), [1] TriggerShutDown (APO) */
@@ -12,8 +44,52 @@ index c2102069..ab209acf 100644
 +    { 0, 0 },   /* ks2: first-boot=skip addresses TBD (static RE) */
  };
  static bool fbskip;
- enum { FB_MARK = 0x100, FB_APO };
-@@ -172,6 +173,8 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
+-enum { FB_MARK = 0x100, FB_APO };
++
++/* sric=ok: entry PC of the SRIC/startup-mode decider per model, 0 = unsupported
++ * (k1/kp boot SRIC fine via io.c). ks2: FUN_40434688 (Ghidra). */
++static const uint64_t sricpc[3] = { 0, 0, 0x40434688 };
++static bool sricok;
++enum { FB_MARK = 0x100, FB_APO, SRIC_OK };
+ 
+ static void fb_hit(unsigned int vcpu, void *ud)
+ {
++    if (GPOINTER_TO_INT(ud) == SRIC_OK) {
++        /* FUN_40434688 entry: force return 0 = StartupMode Normal (its caller
++         * FUN_403fe268 maps 0->Normal, 2->USB, 3->DspOnly) plus its store
++         * *(param_1 + 0x20) = mode, then return to the caller (lr). */
++        static bool said;
++        uint32_t obj = rd(0), lr = rd(4);
++        uint8_t m = 0;
++
++        wrm(obj + 0x20, &m, 1);
++        wr(0, 0);
++        if (!said) {
++            said = true;
++            qemu_plugin_outs("k1hle: SRIC startup-mode forced Normal\n");
++        }
++        if (lr & 1) {
++            wr(5, rd(5) | 0x20);
++        }
++        qemu_plugin_set_pc(lr & ~1u);
++        return;
++    }
+     if (GPOINTER_TO_INT(ud) == FB_APO) {
+         static bool said;
+         uint32_t lr = rd(4);
+@@ -145,6 +179,11 @@ static void tb_trans(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
+                     GINT_TO_POINTER(FB_MARK + k));
+             }
+         }
++        if (sricok && sricpc[mdl] && va == sricpc[mdl]) {
++            qemu_plugin_register_vcpu_insn_exec_cb(
++                insn, fb_hit, QEMU_PLUGIN_CB_RW_REGS_PC,
++                GINT_TO_POINTER(SRIC_OK));
++        }
+     }
+ }
+ 
+@@ -172,14 +211,26 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
              mdl = 0;
          } else if (!strcmp(argv[i], "model=kp")) {
              mdl = 1;
@@ -21,18 +97,26 @@ index c2102069..ab209acf 100644
 +            mdl = 2;
          } else if (!strcmp(argv[i], "first-boot=skip")) {
              fbskip = true;
++        } else if (!strcmp(argv[i], "sric=ok")) {
++            sricok = true;
          } else {
-@@ -179,6 +182,10 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
+             fprintf(stderr, "k1hle: bad arg %s\n", argv[i]);
              return -1;
          }
      }
+-    if (fbskip) {
 +    if (fbskip && !fbpc[mdl][0]) {
 +        fprintf(stderr, "k1hle: first-boot=skip unsupported for this model (addresses TBD); continuing without it\n");
 +        fbskip = false;
 +    }
-     if (fbskip) {
++    if (sricok && !sricpc[mdl]) {
++        fprintf(stderr, "k1hle: sric=ok unsupported for this model; continuing without it\n");
++        sricok = false;
++    }
++    if (fbskip || sricok) {
          qemu_plugin_register_vcpu_init_cb(id, vcpu_init);
          qemu_plugin_register_vcpu_tb_trans_cb(id, tb_trans);
+     }
 diff --git a/hw/arm/pentax/codec.c b/hw/arm/pentax/codec.c
 index 72b1e65a..acdf6640 100644
 --- a/hw/arm/pentax/codec.c

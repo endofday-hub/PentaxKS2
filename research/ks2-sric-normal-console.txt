@@ -1,0 +1,24 @@
+[m[36m[DP] 00000094 [Main_DC ] NOT ADJUST CSensorAdjustData !
+[m[36m[DP] 00000094 [Main_DC ] NOT ADJUST CActObAdjustData !
+[m[36m[DP] 00000094 [Main_DC ] NOT ADJUST CVShadingCorrectData !
+[m[36m[DP] 00000144 [Main_DC ] Service is initialized
+[m[36m[DP] 00000144 [Main_DC ] RootFactory is started
+[m[35m[DW] 00000144 [Shell   ] Serial Input is disabled!
+[m[36m[DP] 00000146 [ComCtlSv] SRIC Boot Start
+[m[35m[DW] 00000146 [ComCtlSv] BOOT COM ERROR: OutCmd:f5,InCmd:00,StartCode:58,RspCode:00
+[m[36m[DP] 00000148 [ComCtlSv] SRIC Boot Finish
+[m[35m[DW] 00000148 [ComCtlSv] SAMBA-Z BOOT NG
+[m[36m[DP] 00000150 [Schedule] Battery is PlugIn!!
+[m[36m[DP] 00000150 [Schedule] PowerOnMode : 0, PowerOffFactor : 0, PowerOnSwitch : 0
+[m[36m[DP] 00000181 [CardCont] fBA}Eg.
+[m[36m[DP] 00000377 [CameraCo] J[h}EgI
+[m[DD] 00000377 [Schedule] CScriptFileInfo::File Not Found (E_E;)
+[m[DD] 00000377 [Schedule] startup script file is not found...
+[m[36m[DP] 00000380 [Schedule] StartupMode : Normal
+[m[1m[CD] 00000421 [CCMain  ] AFSENSOR_SP_HIGH_COMMAND_CHECK_ERROR
+[m[1m[CD] 00000441 [CCMain  ] M100 is not connected.
+[m  ERROR : Failed to start function. on mwusb_initialize. 
+[36m[DP] 00001507 [AppSwitc] Scheduler Poll BackEnd Finish : 1.
+[m[36m[DP] 00001507 [AppSwitc] fBAA}Eg.
+[m[36m[DP] 00001508 [CameraCo] J[hA}EgI
+[m

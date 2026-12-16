@@ -89,6 +89,31 @@ SRIC 전체 모델링 없이 StartupMode가 Normal이 되어 ProductMode/메뉴/
   **→ K-S2 Ghidra 디컴파일이 선행돼야** (a) 스타트업 리스너 주소로 `k1hle` 훅을 달거나 (b) SRIC 부팅
   프로토콜을 io.c에 모델링할 수 있음. 이는 원래 핸드오프의 "K-S2 디컴파일 생성" 항목과 동일한 enabler.
 
+### Ghidra 디컴파일 돌파 + StartupMode 강제 Normal (2026-12-16)
+Ghidra 12.2 + Temurin JDK 25 headless를 WSL에 설치(`~/ghidra_setup`), `ks2_main.bin`을
+ARM:LE:32:Cortex / base 0x40000000로 분석(~10분). **StartupMode 결정 로직을 완전 해독:**
+- **`FUN_403fe268`(ARM) = StartupMode 결정자** ([Schedule]). `r0 = FUN_40434688(...)`(SRIC 서브결정,
+  0..3) 값으로 분기, 각 StartupMode 문자열을 `add r2,pc,#imm`(ADR)로 로드 → `FUN_405bd54c(1,0,str)`
+  로그. **매핑 확정: 0→Normal(0x403fe314, full SRIC init), 1→HighSpeed, 2→USB, 3→DspOnly, ≥4→Unknown.**
+  (문자열이 ADR 참조라 Ghidra 디컴파일러가 r2 인자를 놓쳐 DspOnly만 보였음 — capstone ARM 디스어셈블로 확정.)
+- **`FUN_40434688`(SRIC 서브결정)**: `param_3`(= ScheduleObj+0x44)의 첫 두 바이트 `[0]`,`[1]`가 둘 다
+  non-zero라야 진행, 아니면 `return 3`=DspOnly. 즉 이 두 바이트가 SRIC-OK 플래그. SRIC 부팅 실패→0→DspOnly.
+
+**작동하는 훅 구현(`k1hle` sric=ok, ks2 전용):** `FUN_40434688`(0x40434688) 진입에서 return 0 +
+부작용 저장(`*(param_1+0x20)=0`) 강제 → caller가 StartupMode를 Normal로 로그. 포크 플러그인 API의
+`qemu_plugin_write_register`/`write_memory_vaddr`/`set_pc` 사용(APO 훅과 동일 early-return 패턴).
+실증: 같은 훅으로 DspOnly→(return 2)USB→(return 0)**Normal** 전환 확인.
+
+**결과(`research/ks2-sric-normal-console.txt`):** `StartupMode : Normal` 달성 + DspOnly보다 **더 깊이**
+부팅(AppSwitcher/CameraController 진입, `Scheduler Poll BackEnd Finish`). **새 벽:** Normal 앱-초기화가
+`M100 is not connected`(AF 센서)·`mwusb_initialize` 실패 후 `[CameraCo]`에서 **정지**(540s 동안 추가 출력 0).
+즉 Normal 경로는 미모델링 하드웨어(SRIC 프레임·AF M100·USB)의 응답을 기다림 — DspOnly는 이를 건너뛰어
+최소 GuiApp까지 가지만 door-gate를 건너뛰고, Normal은 door-gate를 돌리려다 그 전에 하드웨어 대기로 멈춤.
+**판정:** 언락 **파일·door-gate 경로는 정확**하고 StartupMode도 강제 가능 — 에뮬레이터 완전 검증의 남은
+천장은 **펌웨어 로직이 아니라 하드웨어 모델링**(io.c SRIC 프레임 프로토콜 + AF). 실하드웨어 언락엔 이 에뮬
+작업 불필요(검증 도구 한계일 뿐). 다음 선택: (a) io.c에 SRIC 프레임/AF 응답 모델링(큰 작업)으로 Normal
+완전 부팅, (b) 여기서 멈추고 실하드웨어 검증에 맡김, (c) 필름룩 SLOT 트랙으로 전환.
+
 ## 필름 룩 — 방법 재사용 가능
 - Custom Image 색 행렬 테이블 발견: RAM **0x4094f574**, 엔트리 18바이트 간격,
   Q2.13 3×3(각 행 합=8192), 13 슬롯(일부 단위행렬) → KP `MAT0` 구조와 동일 형식.
