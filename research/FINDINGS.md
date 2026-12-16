@@ -71,8 +71,23 @@ Ricoh가 KP(PRIME IV)와 K-S2(PRIME MII)에서 같은 Milbeaut/REALOS 코드베�
 
 **다음(언락 완료용): SRIC → Normal 강제.** 포크 히스토리의 (제거된) `k1hle` "job 2: SRIC 결과 `0x11002(OK)`
 강제" 훅을 K-S2용으로 재구현 — KP 스타트업 리스너 `0x404e0088` 대응 K-S2 주소를 찾아 `0x11002` 주입하면
-SRIC 전체 모델링 없이 StartupMode가 Normal이 되어 ProductMode/메뉴/언락 경로가 활성화됨. (바운드된 RE+코딩)
-대안: K-S2 SRIC 부팅 프로토콜(`OutCmd:f5` 등)을 io.c에 실제 모델링(더 큰 작업).
+SRIC 전체 모델링 없이 StartupMode가 Normal이 되어 ProductMode/메뉴/언락 경로가 활성화됨.
+대안: K-S2 SRIC 부팅 프로토콜(`OutCmd:f5` 등)을 io.c에 실제 모델링.
+
+### SRIC-바이패스 훅 주소 조사 (2026-12-16) — 디컴파일 필요로 결론
+`ks2_main.bin`(decompressed, flat VA=offset+0x40000000)에서 찾은 관련 심볼(디컴파일 출발점):
+- 문자열 테이블(image B rodata, **ADR 참조**라 32비트 포인터 xref 없음):
+  `StartupMode` 포맷 `0x403fe4c4`~`0x403fe524`, `Normal` `0x403fe51a`, `DspOnly` `0x403fe532`,
+  `SRIC Handshake` `0x403fe53c`.
+- 코드 영역 문자열: `SRIC Boot` `0x4026b0fc/0x4026b120`, `SAMBA-Z BOOT` `0x4029ab60`,
+  `BOOT COM ERROR` `0x40b19aa4/0x40b19ae8`. io.c 대응 서비스: SricBoot `FUN_402672b8`,
+  SricHandshake `FUN_402777d8`(KP/K1II 주소; K-S2 대응은 위 문자열 ADR 참조 함수).
+- 이벤트 상수 `0x11002`(OK)는 리터럴 풀 워드로 존재하나(`0x408da236` 등) **코드 인접 풀 아님**(데이터).
+  `0x11003`(NG)은 워드로 없음(`0x11002+1`/`ORR` 또는 MOVW 생성 추정; MOVW `#0x1002/#0x1003` 스캔도 0건).
+- **결론:** 스타트업 리스너(KP `0x404e0088` 대응)·SRIC-결과 분기를 디컴파일러 없이 특정 못함. 문자열이
+  ADR 참조라 정적 xref가 막히고, 이벤트 상수가 런타임 생성이라 상수 스캔도 안 통함.
+  **→ K-S2 Ghidra 디컴파일이 선행돼야** (a) 스타트업 리스너 주소로 `k1hle` 훅을 달거나 (b) SRIC 부팅
+  프로토콜을 io.c에 모델링할 수 있음. 이는 원래 핸드오프의 "K-S2 디컴파일 생성" 항목과 동일한 enabler.
 
 ## 필름 룩 — 방법 재사용 가능
 - Custom Image 색 행렬 테이블 발견: RAM **0x4094f574**, 엔트리 18바이트 간격,
