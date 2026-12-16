@@ -28,6 +28,29 @@ index 9e28728..5677d84 100755
  esac
  
  # ---- the DNG (optional): same body, raw frame, exposure ------------------
+diff --git a/prime-iv/emulator/mksd.py b/prime-iv/emulator/mksd.py
+index 6335ef8..160b5fd 100755
+--- a/prime-iv/emulator/mksd.py
++++ b/prime-iv/emulator/mksd.py
+@@ -82,8 +82,16 @@ def build(img, mb, folder, files):
+     put(dcim, entry(b'.          ', 0x10, dcim, 0, now) +
+         entry(b'..         ', 0x10, 0, 0, now) +
+         entry(name83(folder), 0x10, sub, 0, now))
+-    put(root, entry(b'K1II       ', 0x08, 0, 0, now) +
+-        entry(b'DCIM       ', 0x10, dcim, 0, now))
++    rents = [entry(b'K1II       ', 0x08, 0, 0, now),
++             entry(b'DCIM       ', 0x10, dcim, 0, now)]
++    for rf in os.environ.get('MKSD_ROOT', '').split():   # files at the card root
++        rst = os.stat(rf)
++        rc = alloc(rst.st_size) if rst.st_size else 0
++        if rc:
++            put(rc, open(rf, 'rb').read())
++        rents.append(entry(name83(os.path.basename(rf)), 0x20, rc,
++                           rst.st_size, rst.st_mtime))
++    put(root, b''.join(rents))
+ 
+     fatb = struct.pack(f'<{len(fat)}I', *fat)
+     for i in range(2):
 diff --git a/prime-iv/emulator/nandfw.py b/prime-iv/emulator/nandfw.py
 index 144bce1..9a9cd95 100644
 --- a/prime-iv/emulator/nandfw.py

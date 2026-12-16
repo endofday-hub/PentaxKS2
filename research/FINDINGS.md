@@ -47,7 +47,32 @@ Ricoh가 KP(PRIME IV)와 K-S2(PRIME MII)에서 같은 Milbeaut/REALOS 코드베�
 ### 생성 산출물
 - `research/ks2-unlock-once/`  : `00077860.551`(EN 토큰) + `DEVELOP.MOD`(Key A)
 - `research/ks2-undo-unlock/`  : `00077860.551`(DIS 토큰) + `DEVELOP.MOD`
-- 부팅 절차(카드 도어 연 채 콜드 배터리 삽입)는 KP와 동일할 것으로 추정(미검증).
+- 부팅 절차(카드 도어 연 채 콜드 배터리 삽입)는 KP와 동일 — 에뮬레이터에서 **경로 도달 확인**(아래).
+
+## 에뮬레이터 언락 검증 (2026-12-16, pentax-ks2 QEMU)
+
+`door-open=on` + 카드 루트에 `00077860.551`(SCRIPT_EN_MODE/DEBUG_MODE EN) + `DEVELOP.MOD`(Key A)로 부팅.
+증거: `research/ks2-unlock-attempt-console.txt`.
+
+**확인됨:**
+- door-open 경로가 **ModeSetOperation 태스크까지 도달**(`[ModeSetO]` 로그) — 언락 서브시스템 진입.
+- 언락 두 파일이 카드 루트에 **정확한 8.3 이름으로 존재·인식**됨(파일 없음 셧다운 아님).
+- DEVELOP.MOD = 10바이트 Key A, 모드셋 파일명 `00077860.551` = 런타임 파일명과 일치.
+
+**블로커 — 최종 확인 불가:**
+- 카메라가 `StartupMode : **DspOnly**`에 갇힘(정상 KP는 `Normal`). 원인: SRIC(SAMBA-Z 손떨림보정 IC)
+  부팅 실패 — `SRIC Boot Start` → `BOOT COM ERROR: OutCmd:f5` → `SAMBA-Z BOOT NG` → `SRIC Handshake NG`
+  → 스케줄러가 결과코드 `0x11003(NG)` 수신 → DspOnly (EMULATION.md 432/433/1627/1676).
+  K-S2의 SRIC 부팅 프로토콜/펌웨어(`A:\KB551s.bin` 추정)가 KP와 달라 io.c의 SRIC 모델이 못 맞춤.
+- **DspOnly가 StartProductMode 도어-게이트를 우회**: 정상이면 (파일 통과)→Development Menu / (파일 실패·없음)→
+  `TriggerShutDown(3)`+`Good-bye`인데, DspOnly에선 둘 다 안 일어나고 그냥 진행.
+  **증명:** 빈 카드 + door-open에서도 셧다운 없음(정상 KP는 셧다운). 즉 `[ModeSetO] File is Invalid`는
+  부수적 로그이지 언락 게이트가 아님.
+
+**다음(언락 완료용): SRIC → Normal 강제.** 포크 히스토리의 (제거된) `k1hle` "job 2: SRIC 결과 `0x11002(OK)`
+강제" 훅을 K-S2용으로 재구현 — KP 스타트업 리스너 `0x404e0088` 대응 K-S2 주소를 찾아 `0x11002` 주입하면
+SRIC 전체 모델링 없이 StartupMode가 Normal이 되어 ProductMode/메뉴/언락 경로가 활성화됨. (바운드된 RE+코딩)
+대안: K-S2 SRIC 부팅 프로토콜(`OutCmd:f5` 등)을 io.c에 실제 모델링(더 큰 작업).
 
 ## 필름 룩 — 방법 재사용 가능
 - Custom Image 색 행렬 테이블 발견: RAM **0x4094f574**, 엔트리 18바이트 간격,

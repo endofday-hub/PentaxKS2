@@ -1,0 +1,13 @@
+[DP] 00000000 [Main_DC ] System is started
+[CP] 00000000 [Main_CC ] System is started
+[DP] 00000050 [Main_DC ] NAND Flash Mount Success! : B Drive
+[DP] 00000050 [Main_DC ] NAND Flash Mount Success! : E Drive
+[DP] 00000074 [Main_DC ] NAND Flash Mount Success! : A Drive
+[DP] 00000074 [Main_DC ] FileSystem is started
+[DP] 00000146 [ComCtlSv] SRIC Boot Start
+[DP] 00000148 [ComCtlSv] SRIC Boot Finish
+[DW] 00000148 [ComCtlSv] SAMBA-Z BOOT NG
+[DP] 00000150 [Schedule] Battery is PlugIn!!
+[DP] 00000380 [Schedule] StartupMode : DspOnly
+[DW] 00000380 [Schedule] SRIC Handshake NG!!
+[DW] 00000492 [ModeSetO] File is Invalid
