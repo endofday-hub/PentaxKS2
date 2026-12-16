@@ -1,0 +1,30 @@
+diff --git a/detect.py b/detect.py
+index bf976b1..761960f 100755
+--- a/detect.py
++++ b/detect.py
+@@ -23,7 +23,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
+ #   PRIME III  "Copyright" at 0x124 (XOR-obfuscated LE header around it), model u16 LE at 0x110
+ #   PRIME II   "Copyright" at 0x24, big-endian, model u16 BE at 0x12 = 0x218 (obfuscated body)
+ #   PRIME      "Copyright" at 0x24, big-endian, model u16 BE at 0x12 = 0x1A5 (plain)
+-PRIME_IV_BODIES = {0x245: "KP", 0x255: "K-1 Mark II"}
++PRIME_IV_BODIES = {0x227: "K-S2", 0x245: "KP", 0x255: "K-1 Mark II"}
+ GENERATIONS = {"prime-iv": "PRIME IV", "prime-iii": "PRIME III",
+                "prime-ii": "PRIME II", "prime": "PRIME"}
+ KNOWN = "K-1 Mark II, KP, K-3 II, K-5 II, K10D"
+diff --git a/prime-iv/emulator/launch-prime-iv.sh b/prime-iv/emulator/launch-prime-iv.sh
+index 9e28728..5677d84 100755
+--- a/prime-iv/emulator/launch-prime-iv.sh
++++ b/prime-iv/emulator/launch-prime-iv.sh
+@@ -25,10 +25,11 @@ C=$PENTAX_CACHE
+ 
+ # ---- which body: the project number at +0x18 (detect.py) -----------------
+ case $(od -An -tx4 -j24 -N4 "$1" | tr -d ' ') in
++00000227) BODY=ks2; MACH=pentax-ks2; NAME="PENTAX K-S2" ;;
+ 00000245) BODY=kp; MACH=pentax-kp; NAME="PENTAX KP" ;;
+ 00000255) BODY=k1; MACH=pentax-k1ii; NAME="PENTAX K-1 Mark II"
+     ALSO="PENTAX K-1" ;;  # the original K-1: same 36 MP sensor and raw frame
+-*) echo "launch: not a K-1 Mark II or KP firmware (PRIME IV, other body?)"; exit 1 ;;
++*) echo "launch: not a K-S2, KP or K-1 Mark II firmware (PRIME IV, other body?)"; exit 1 ;;
+ esac
+ 
+ # ---- the DNG (optional): same body, raw frame, exposure ------------------

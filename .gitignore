@@ -1,0 +1,10 @@
+# Firmware derivatives — do NOT commit (copyright; KPx itself excludes firmware images)
+research/ks2_main.bin
+*.bin
+!research/qemu-fork/**
+# Bulky reference sources (re-fetchable); keep the written ks2.c + patches tracked
+research/qemu-fork/hw-arm-pentax/io.c
+research/qemu-fork/hw-arm-pentax/sensor.c
+research/qemu-fork/hw-arm-pentax/soc.c
+research/qemu-fork/hw-arm-pentax/machine.c
+research/qemu-fork/hw-arm-pentax/nand.c
