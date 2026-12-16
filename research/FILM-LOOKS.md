@@ -27,8 +27,8 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
 |---|---|---|---|---|
 | `MAT0` | look 행렬 배열 | 0x40B76622 | - | **0x4094f574 ✅** |
 | (AdobeRGB 행렬) | 앵커 | 0x40B7690A | - | 0x4094f882 ✅ |
-| `SLOT` | 프리셋→행렬 idx 매핑 | (descriptor 표) | - | ⏳ descriptor 표 필요 |
-| descriptor 표 | CI type→행렬 (FUN_4022A734) | 0x40324ED8 | - | ⏳ |
+| `SLOT` | 프리셋→행렬 idx 매핑 | (descriptor 표) | - | **✅ 아래 표** (빌더 0x40889930) |
+| descriptor 표 | CI type→행렬 (FUN_4022A734) | 0x40324ED8 | - | **0x40d48840** (stride 0x40, 14슬롯) ✅ |
 | `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | ⏳ |
 | `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | ⏳ |
 | `TONE` | 16385엔트리 리맵 커브 | 0x40B90CAC | 0x40B346D4 | ⏳(앵커 재시도) |
@@ -46,14 +46,42 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
   배열(4-quadrant/cross 섹터; kpfilms `SETS`/`QUAD_SECTORS` 대응 추정).
 - 1차 배열을 참조하는 코드: `0x40889f34` 함수(리터럴 풀 `0x4088a054`에 `0x4094f56a/56d/6c4`).
 
-## ⛔ SLOT 매핑이 정적 분석의 벽 (가장 큰 미해결)
-프리셋→행렬 인덱스 매핑을 정적으로 확정 불가:
-- KP는 CI type→행렬 descriptor를 **런타임 .bss에 생성** → 이미지에 정적 표 없음.
-- 1차 배열 idx 0 채도 1.46 ≠ KP "idx0=Natural(중립)" → 순서 가정 불가, 코드서 유도 필요.
-- KP look 행렬 바이트값이 문서에 없어 대조 매칭도 불가.
-- **해결책**: CI type descriptor 빌더(KP FUN_4022A734) 디스어셈블 추적 필요 →
-  K-S2 Ghidra 디컴파일 있어야 현실적(pentax-rom은 K-1II만 보유). 또는 카메라에서
-  프리셋별로 찍어 행렬을 역추정.
+## ✅ SLOT 매핑 해독 (2026-12-16, Ghidra) — "가장 큰 미해결" 해결
+
+K-S2 Ghidra 디컴파일로 **CI descriptor 빌더를 찾아 descriptor→행렬 idx 매핑을 추출**(KP FUN_4022A734 대응).
+- **빌더 `0x40889930`** `push {r4-r11,lr}` (ARM). `FUN_4089b290`을 14회 호출해 descriptor 14개 조립.
+- **등록자 `FUN_4089b290`**: descriptor struct(0x40B/16워드)를 채움 — [0..4]=param2..6, [5..7]·[0x17/1a/1d]=
+  3바이트 필드×4(행렬 행 등), [8..0xf]=8워드. 호출 시그니처 `(dest, param2=MAT0베이스, matrix_src, curve_cfg, ...)`.
+- **descriptor 테이블 base `0x40d48840`, stride 0x40(64B), 14슬롯.** (리터럴 풀 `0x4088a054`에 dest/cfg 포인터.)
+- 빌더에서 `puVar1 = 0x4094f6c4`(= MAT0 base + 0x150). 각 호출의 `matrix_src`가 **전부 MAT0(`0x4094f574`)의
+  18바이트 stride 엔트리에 정확히 정렬** → 매핑 확증(랜덤 오프셋이면 18B 경계에 다 맞을 수 없음).
+
+**슬롯 → 행렬 idx 매핑:**
+| slot | dest VA | 행렬 idx | ≈채도(위 표) | curve_cfg | 비고 |
+|---|---|---|---|---|---|
+| 0 | 0x40d48840 | k2 | IDENT | a060 | |
+| 1 | 0x40d48880 | k3 | 1.13 | a060 | |
+| 2 | 0x40d488c0 | k4 | 1.03 | a060 | |
+| 3 | 0x40d48900 | k5 | 1.19 | a060 | |
+| 4 | 0x40d48940 | k6 | 1.20 | a060 | |
+| 5 | 0x40d48980 | k12 | 1.47(강) | a060 | |
+| 6 | 0x40d489c0 | k7 | IDENT | **a07c** | 특수 커브 |
+| 7 | 0x40d48a00 | k8 | IDENT | a060 | param2=k1(0x4094f586) |
+| 8 | 0x40d48a40 | k9 | 0.81(저) | a060 | |
+| 9 | 0x40d48a80 | k10 | 1.06 | a060 | |
+| 10 | 0x40d48ac0 | k11 | 0.66(최저) | a060 | |
+| 11 | 0x40d48b00 | k2 | IDENT | **a07c** | 특수 |
+| 12 | 0x40d48b40 | k2 | IDENT | a060 | param2 특수(0x4094f81c) |
+| 13 | 0x40d48b80 | k9 | 0.81 | **a09c** | 특수 |
+
+커브/config 포인터 3종: `a060`=`0x40d06790`(기본), `a07c`=`0x40d067d8`, `a09c`=`0x40d067b4`
+(비기본은 특수 룩 — Bleach Bypass / Reversal Film / Cross Processing 계열 추정).
+
+**남은 1단계(슬롯↔프리셋 이름):** 14슬롯 > 11 사용자 프리셋 → 슬롯 순서 = K-S2 CI type enum 순서.
+CI type 이름/enum 표(또는 프리셋 선택 UI 코드)를 찾아 슬롯0..13에 이름을 붙이면 kpfilms SLOT 완성.
+채도 특성(k2/7/8 IDENT=중립 프리셋, k12 강=Vibrant류, k11 최저=특수)이 이름 배정의 교차검증 단서.
+재현: Ghidra Java 스크립트 `scratchpad/FindFilm3.java`(빌더 `0x40889930` 디컴파일), DAT 풀 덤프는
+`scratchpad/`의 python. (pentax-rom은 K-1II만 보유했으나 이제 K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2` 보유.)
 
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
