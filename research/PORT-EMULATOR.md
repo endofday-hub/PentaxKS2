@@ -3,6 +3,28 @@
 목표: KP용 PRIME IV QEMU 머신을 바탕으로 `pentax-ks2` 머신을 만들어, 실기 없이
 개발자 모드 언락(`00077860.551` + `DEVELOP.MOD`) 진입 경로를 검증한다.
 
+## ✅ 상태: 부팅 성공 (2026-12-16, WSL2 Ubuntu 26.04)
+`pentax-ks2` 머신 빌드·부팅 완료. K-S2 펌웨어가 듀얼 Cortex-A9 양쪽 기동
+("System is started" DC+CC), NAND B/E 마운트, 서비스 초기화, "Battery is PlugIn",
+GuiApp 모드 전이(222→107→0)까지 진행. 증거: `research/ks2-boot-console-excerpt.txt`.
+압축 해제 바이트 정확 검증(out=0x1000000, 스트림 종료 KPx와 일치).
+빌드/실행:
+```sh
+# WSL: ~/ks2port/pentax-rom (하단 런북 참조), 포크+pentax-rom 클론 후
+git apply < research/patches/pentax-rom-ks2-tooling.patch     # detect/launcher/nandfw
+(cd qemu && git apply < research/patches/qemu-ks2-machine.patch \
+                    < research/patches/qemu-ks2-boot-fixes.patch)  # ks2.c + codec/nand/k1hle
+QEMU_DIR=~/.cache/pentax-rom/qemu-build ./launch.sh <ks2_v120.zip>   # 일반 부팅
+```
+**부팅을 막던 4개 수정**(patches에 반영): (1) `nandfw.py` `ENTRY[0x227]=0x40200000`,
+(2) `k1hle.c` `model=ks2`, (3) `codec.c` `pentax_lz_block` **use-after-free**
+(백레퍼런스 소스가 realloc 이동 후 dangling → 바이트를 지역변수로 복사; KP에도 영향하는 잠복 버그),
+(4) `nand.c` E8 엔벨로프 zero-체크 경계 `0x3F`→`0x3C`(sram/sdram-code 영역 시작).
+
+**잔여:** MCU 핸드셰이크 실패(`SRIC Handshake NG`→`StartupMode: DspOnly`) — `ks2_mcu`
+CpuInformation 길이표가 KP placeholder. 아래 체크리스트 1번(ks2_mcu)을 K-S2 값으로
+재유도하면 DspOnly를 넘어 라이브뷰/메뉴까지 완전 부팅 예상.
+
 ## 좋은 소식: K-S2는 구조적으로 PRIME IV
 - `detect.py`가 K-S2(`fwdc225b.bin`)를 **이미 `prime-iv`로 분류**(헤더 `PENTAX `, 프로젝트 번호 `+0x18`=0x227=551).
 - 내부 프로젝트명 **KB551** (`C:\KB551DCR.BIN`/`KB551CCR.BIN`/`KB551.BIN`, 빌드경로 `D:/dev/KR712/KB551DC/System/M7M/...`).
@@ -31,10 +53,11 @@ release word 상수 참조. `research/tools/`의 스캔으로 재현 가능.)
 |---|---|---|---|
 | 1 | `detect.py` | `PRIME_IV_BODIES`에 `0x227:"K-S2"` 추가 | ✅ 완료·테스트됨 |
 | 2 | `prime-iv/emulator/launch-prime-iv.sh` | `00000227 → BODY=ks2, MACH=pentax-ks2` 라우팅 | ✅ 완료 |
-| 3 | QEMU 포크 `hw/arm/pentax/ks2.c` (+meson) | `kp.c` 복제, `.entry=0x40200000`·`.image_len=0x1000000`, 머신명 `pentax-ks2` | ✅ 스켈레톤 작성·`git apply` 검증 (하드웨어 테이블은 KP placeholder) |
-| 4 | k1hle 플러그인 `model=ks2` | 기종별 주소(first-boot 플래그, 키 매트릭스 주입 등) K-S2 값으로 | ⏳ RE+빌드 필요 |
-| 5 | `nandfw.py` | K-S2 NAND 블록맵 확인(128블록맵 동일 추정) | ⏳ 확인 필요 |
-| 6 | `keys/ks2-first-boot.keys` | 또는 `FIRST_BOOT=skip`로 우회(언락 테스트엔 충분) | ⏳ |
+| 3 | QEMU 포크 `hw/arm/pentax/ks2.c` (+meson) | `kp.c` 복제, `.entry=0x40200000`·`.image_len=0x1000000`, 머신명 `pentax-ks2` | ✅ 빌드·부팅됨 (하드웨어 테이블은 여전히 KP placeholder, `ks2_mcu` 재유도 필요) |
+| 4 | k1hle 플러그인 `model=ks2` | `model=ks2`(mdl=2) 파싱 추가 + fbpc 주소 미상 시 skip 가드 | ✅ 추가됨 (first-boot=skip용 `ks2` 주소는 아직 TBD) |
+| 5 | `nandfw.py` | K-S2 NAND 블록맵·page0 | ✅ `ENTRY[0x227]=0x40200000` 추가, 128블록맵 동일 확인 |
+| 5b | `codec.c`/`nand.c` 부팅 수정 | LZ use-after-free + E8 엔벨로프 경계 | ✅ `qemu-ks2-boot-fixes.patch` |
+| 6 | `keys/ks2-first-boot.keys` | 없으면 first-boot 셋업만 실패(비치명적); 일반 부팅은 진행 | ⏳ (언락 테스트엔 불필요) |
 
 - 1·2번 diff: `research/patches/pentax-rom-ks2-tooling.patch` (detect.py + launcher).
 - 3번 diff: `research/patches/qemu-ks2-machine.patch` (ks2.c 신규 + meson 1줄). `git apply --check` 통과.

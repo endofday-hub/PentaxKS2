@@ -1,0 +1,14 @@
+[DP] 00000000 [Main_DC ] System is started
+[CP] 00000000 [Main_CC ] System is started
+[DP] 00000019 [Main_DC ] BasicFactory is started
+[CP] 00000021 [Main_CC ] BasicFactory is started
+[DP] 00000050 [Main_DC ] NAND Flash Mount Success! : B Drive
+[DP] 00000050 [Main_DC ] NAND Flash Mount Success! : E Drive
+[DP] 00000130 [Main_DC ] NAND Flash Mount Success! : A Drive
+[DP] 00000130 [Main_DC ] FileSystem is started
+[CP] 00000139 [Main_CC ] RootFactory is started
+[DP] 00000200 [Main_DC ] Service is initialized
+[DP] 00000200 [Main_DC ] RootFactory is started
+[DP] 00000202 [ComCtlSv] SRIC Boot Start
+[DP] 00000204 [ComCtlSv] SRIC Boot Finish
+[DP] 00000206 [Schedule] Battery is PlugIn!!

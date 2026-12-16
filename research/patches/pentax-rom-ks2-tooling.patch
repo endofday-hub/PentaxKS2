@@ -28,3 +28,16 @@ index 9e28728..5677d84 100755
  esac
  
  # ---- the DNG (optional): same body, raw frame, exposure ------------------
+diff --git a/prime-iv/emulator/nandfw.py b/prime-iv/emulator/nandfw.py
+index 144bce1..9a9cd95 100644
+--- a/prime-iv/emulator/nandfw.py
++++ b/prime-iv/emulator/nandfw.py
+@@ -96,7 +96,7 @@ def tag(img, b):
+     return None if sp == b"\xff" * 64 else struct.unpack_from(">H", sp, mknand.META)[0]
+ 
+ 
+-ENTRY = {0x245: 0x40300000, 0x255: 0x40200000}   # +0x18 project: KP, K-1 II
++ENTRY = {0x227: 0x40200000, 0x245: 0x40300000, 0x255: 0x40200000}   # +0x18 project: K-S2, KP, K-1 II
+ 
+ 
+ def page0(fw):

@@ -8,3 +8,7 @@ research/qemu-fork/hw-arm-pentax/sensor.c
 research/qemu-fork/hw-arm-pentax/soc.c
 research/qemu-fork/hw-arm-pentax/machine.c
 research/qemu-fork/hw-arm-pentax/nand.c
+
+# Python bytecode
+__pycache__/
+*.pyc
