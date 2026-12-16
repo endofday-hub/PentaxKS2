@@ -78,7 +78,10 @@ K-S2 Ghidra 디컴파일로 **CI descriptor 빌더를 찾아 descriptor→행렬
 (비기본은 특수 룩 — Bleach Bypass / Reversal Film / Cross Processing 계열 추정).
 
 **남은 1단계(슬롯↔프리셋 이름):** 14슬롯 > 11 사용자 프리셋 → 슬롯 순서 = K-S2 CI type enum 순서.
-CI type 이름/enum 표(또는 프리셋 선택 UI 코드)를 찾아 슬롯0..13에 이름을 붙이면 kpfilms SLOT 완성.
+단, CI 프리셋 영문 이름 대부분(Natural/Landscape/Vibrant/Radiant/Muted/Reversal/Cross Processing)이
+펌웨어에 **리터럴 ASCII 문자열로 없음** — UI가 리소스/메시지-ID 체계 사용(Bright/Portrait/Bleach/
+Monochrome만 문자열 존재, 0x408b6c00~0x408b8e00 클러스터). 따라서 슬롯↔이름은 descriptor의 메시지-ID
+필드(FUN_4089b290 struct [8..0xf] 중 하나) 또는 프리셋 선택 UI 코드를 추적해야 함 — 정적 이름 매칭 불가.
 채도 특성(k2/7/8 IDENT=중립 프리셋, k12 강=Vibrant류, k11 최저=특수)이 이름 배정의 교차검증 단서.
 재현: Ghidra Java 스크립트 `scratchpad/FindFilm3.java`(빌더 `0x40889930` 디컴파일), DAT 풀 덤프는
 `scratchpad/`의 python. (pentax-rom은 K-1II만 보유했으나 이제 K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2` 보유.)
