@@ -209,6 +209,26 @@ StartupMode=Normal 부팅 → CameraController 행(hang) 지점에서 **QMP `pme
 재현: `ks2-snap.sh`/`ks2-mon.sh`(QMP pmemsave 스냅샷), `mon_dump.py`(덤프+분석), `setswatch.c`(mem범위
 트레이스 플러그인, `ninja`/gcc 빌드), `ks2-trace.sh`+`trace_sum.py`(접근 PC 집계). WSL `~/ks2port/`.
 
+## ✅ 생성 파이프라인 (2026-12-17) — `ks2curves.py` + `ks2films.py`
+
+KPx `kpcurves.py`/`kpfilms.py`를 **확정된 K-S2 주소로 포팅**해 룩 카드 파일을 생성. 펌웨어 측 전체 경로 검증 완료.
+
+- **`research/tools/ks2curves.py`**: GENERATOR(0x4022d914)/REVERSAL(0x4022e96c)을 armlite로 실행해
+  프리셋별 톤커브 추출. **커브 측은 KP develop-enum id를 그대로 사용**(SLIDERS 동일). 검증: `ks2_main.bin`으로
+  11개 프리셋 커브 전부 생성(단조상승; Bright≠Natural, Muted 리프트, Reversal S커브, Bleach 크러시 확인).
+  CROSS_TABLES 미확정이지만 **핵심 film 세트는 cross 톤커브를 안 씀**(Cross는 Adobe 3D LUT 경로) → 블로커 아님.
+- **`research/tools/ks2films.py`**: MAT0/SECT/TONE 확정주소 + K-S2 SLOT/PRESET로 LOOK.BIN·Pnn.LK·Pnn.TN·
+  STOCK.*·FILMS.TXT 생성. **K-S2 SLOT**(develop-id→MAT0 idx, 이름으로 짝): natural→2 bright→3 portrait→4
+  landscape→5 vibrant→6 muted→7 reversal→9 bleachBypass→8 radiant→12 cross→11 mono→10 (Flat 없음→제외).
+- **검증(filmpack 없이)**: Monochrome 톤테이블(P11.TN 32770B=16385 u16) + STOCK.LK/STOCK.TN + LOOK.BIN +
+  FILMS.TXT 생성 성공. **STOCK.LK 첫 워드가 0x409e6b04=77, 150, 29, -43** = 확정 SECT row0(BT.601 YCbCr)과
+  바이트 일치 → SECT 주소/KLK1 포맷 정확. Mono 커브는 전형적 흑백 인화(섀도 크러시+하이라이트 롤오프).
+- **전체 film 세트**: 사용자의 `sigma-dp2m-cfw/data/filmpack.bin`(MIT, 모델무관 — KP 빌드와 동일 파일)이
+  있으면 `python3 ks2films.py OUT --pack filmpack.bin --main ks2_main.bin`으로 7개 film 프리셋 생성.
+- **SETS 블렌딩은 gate 처리**: 기본은 matrix+tone+SECT만(SECT 확정). SETS 쓰기는 `--sets BASE1,BASE2`로만
+  (후보 0x41060000, **미검증** — 에뮬 천장). TAIL 포인터도 K-S2 미확정이라 `--sets` 없이는 안전하게 생략.
+  생성된 룩 파일은 **레포에 커밋 안 함**(상위 정책 동일: 저작권 파생물).
+
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
 Muted, Bleach Bypass, Reversal Film, Monochrome, Cross Processing. kpfilms의 PRESET/SLOT(12종,
