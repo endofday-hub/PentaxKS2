@@ -29,8 +29,8 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
 | (AdobeRGB 행렬) | 앵커 | 0x40B7690A | - | 0x4094f882 ✅ |
 | `SLOT` | 프리셋 이름→행렬 idx 매핑 | (descriptor 표) | - | **✅ 아래 표 (이름까지)** (빌더 0x40889930) |
 | descriptor 표 | CI type→행렬 (FUN_4022A734) | 0x40324ED8 | - | **0x40d48840** (stride 0x40, 14슬롯) ✅ |
-| `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | ⏳ |
-| `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | ⏳ |
+| `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | **0x4022d914 ✅** (검증) |
+| `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | **0x4022e96c ✅** (검증) |
 | `TONE` | 16385엔트리 리맵 커브 | 0x40B90CAC | 0x40B346D4 | **0x4096111c ✅** (검증) |
 | `SECT` | 108 섹터 계수 | 0x40B9D358 | - | ⏳ |
 | `SETS` | RAM 블렌딩 구조 2개 | 0x41056928/0x41056998 | - | ⏳ |
@@ -126,6 +126,31 @@ K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2`.
 
 재현: `scan_tone.py`(TONE 단조스캔), `check_tone.py`(검증), `find_toneldr.py`/`who_loads.py`(로더 PC),
 Ghidra `FindDev.java`/`FindDev2.java`(FUN_4022df74/d880/d914 디컴파일).
+
+## ✅ GENERATOR / REVERSAL 톤커브 함수 확정 (2026-12-17, armlite 오라클 + 디스패치)
+
+kpcurves가 armlite로 실행하는 **순수계산 ARM 톤커브 함수 2개의 K-S2 주소를 확정**:
+- **GENERATOR = `0x4022d914`** (KP 0x4032C8DC) — 슬라이더(s1,s2)→256엔트리 u16 커브. 두 슬라이더에 모두 반응
+  (Bright=(0,1)이 Natural=(0,0)과 달라짐 → 확증).
+- **REVERSAL = `0x4022e96c`** (KP 0x4032D7BC) — Reversal Film 전용 커브.
+
+**검증 2중:**
+1. **armlite 오라클**: `gen(r0=0, r1=out256, r2=params{<IiiiiBxxxI:0,s1,s2,0,0,0,0x2000})`로 실행 →
+   둘 다 유효한 단조상승 톤커브(0..16384) 생성. (ARM 전용 인터프리터라 Thumb/비함수는 즉시 예외 → 오탐 없음.)
+   neutral(0,0): GENERATOR=[0,8616,11612,13403,14612,15532,16285,→16384], REVERSAL=[0,8983,12599,14347,...](더 대비 강함).
+2. **디스패치 `FUN_4022eb04`**: `if (current_CI[+0x44] == 6) → FUN_4022e96c(REVERSAL) else → FUN_4022d914(GENERATOR)`.
+   kpcurves 구조와 정확히 일치(REVERSAL_ID=6만 특수, 나머지는 GENERATOR; CROSS_ID=9는 함수 아닌 CROSS_TABLES로 처리).
+   GENERATOR 호출처: `0x4022e0dc`(FUN_4022df74 내), `0x4022ec04`(디스패치). REVERSAL 호출처: `0x4022ec68`.
+
+**⚠️ 두 개의 CI enum 주의(포트 시 중요):**
+- **WLAN-API 이름표 enum**(0x40d0cbb8, 위 SLOT 표): reversal@8, muted@6, radiant@5. descriptor 배열(행렬) 인덱스.
+- **develop/커브 enum**(current_CI[+0x44], KP식): **reversal=6**, cross=9, mono=11 — kpcurves PRESET와 동일.
+  → **커브 측 포팅은 kpcurves의 KP preset id를 그대로 사용**(reversal=6, cross=9). 행렬 측은 이름표 enum(위 SLOT 표).
+  둘은 별개 번호체계지만 **이름으로 짝지으면** 포트에 문제 없음. (SLOT 표의 채도 정합 radiant=k12최고/muted=플랫커브가
+  행렬 배열=이름표 enum 가설을 지지.)
+
+재현: `hunt_gen.py`(armlite 브루트포스 오라클, 0x40220000~0x40380000 ARM 프롤로그 5000개 중 2개 적중),
+`test_gen.py`(슬라이더 반응), `find_gencaller.py`(호출처), Ghidra `FindDisp.java`(디스패치 FUN_4022eb04).
 
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
