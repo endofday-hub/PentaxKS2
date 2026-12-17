@@ -32,11 +32,11 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
 | `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | **0x4022d914 ✅** (검증) |
 | `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | **0x4022e96c ✅** (검증) |
 | `TONE` | 16385엔트리 리맵 커브 | 0x40B90CAC | 0x40B346D4 | **0x4096111c ✅** (검증) |
-| `SECT` | 108 섹터 계수 | 0x40B9D358 | - | ⏳ |
-| `SETS` | RAM 블렌딩 구조 2개 | 0x41056928/0x41056998 | - | ⏳ |
+| `SECT` | 108 섹터 계수 | 0x40B9D358 | - | **0x409e6b04 ✅** (구조검증) |
+| `SETS` | RAM 블렌딩 구조 2개 | 0x41056928/0x41056998 | - | ~0x41060000/0x41060070 (후보, RAM) |
 | 커브 families 표 | ROM 커브군 포인터 | - | 0x41208AFC | ⏳ |
 | 감마 gains | - | 0x40B433F0 | 0x40AEC2D4 | ⏳ |
-| `CROSS_TABLES` | 크로스 변형 표 | 0x4100391C | - | ⏳ |
+| `CROSS_TABLES` | 크로스 변형 표 | 0x4100391C | - | 0x402276bc (후보, 4커브포인터) |
 
 ## K-S2 색-행렬 rodata 영역 지도 (정적 발견)
 - **1차 배열 `0x4094f574`**: 13개 Q13 행렬(0~12), 18B stride. look-행렬 후보.
@@ -151,6 +151,25 @@ kpcurves가 armlite로 실행하는 **순수계산 ARM 톤커브 함수 2개의 
 
 재현: `hunt_gen.py`(armlite 브루트포스 오라클, 0x40220000~0x40380000 ARM 프롤로그 5000개 중 2개 적중),
 `test_gen.py`(슬라이더 반응), `find_gencaller.py`(호출처), Ghidra `FindDisp.java`(디스패치 FUN_4022eb04).
+
+## ✅ SECT 확정 + SETS/CROSS_TABLES 후보 (2026-12-17)
+
+**SECT = `0x409e6b04` 확정(구조 검증).** 108 i32 = 12행×9(3×3 Q13 행렬):
+- row0 = BT.601 **YCbCr 변환행렬** `(77,150,29 / -43,-85,128 / 128,-107,-21)` (RGB→Y/Cb/Cr ×256).
+- row1~10 = **색상(hue) 섹터 회전행렬** Q13(8192): sin값 1408→704→352→0→-352..(±9.9°~0°), row5·row10=항등.
+- 참조 코드 `0x402373b8`/`0x402373bc`(hue-섹터 적용). (KP 0x40B9D358 대응.) kpfilms `<108i>` 읽기와 일치.
+
+**SETS ≈ `0x41060000` / `0x41060070` (후보, RAM 확인 필요).** 0x41xxxxxx = 이미지 밖 RAM(정적 바이트 없음).
+CI 코드(0x4024exxx~0x40252xxx)가 0x41060000~0x41062xxx RAM 구조군을 참조 — 그중 **0x70 간격** 두 구조가
+KP SETS(0x41056928/998, 간격 0x70)와 일치. 단, S+4[16워드]/S+0x44[5워드]/S+0x60[tail] 접근패턴은 코드가
+산재 참조라 정적 확정 못함 → **에뮬레이터/런타임 확인 필요**(RAM 주소의 본질적 한계).
+
+**CROSS_TABLES = `0x402276bc` (후보).** 비(非)감마 리맵커브 4개를 가리키는 연속 포인터 배열
+(`0x4095b390/0x40960054/0x4095a390/0x4095f054`, max 41634/44975/30326/30326) — kpcurves의 `table(n)=
+CROSS_TABLES+4*n`(CROSS_RGB=(1,0,2)) 포인터배열 구조와 일치. 단 배열 base 참조 코드를 못 찾아 미확정.
+대안 후보: `0x40d0a160`(22포인터, 고데이터역, KP 0x4100391C와 유사 위치, struct `0x40d0a154`가 참조).
+
+재현: `scan_three.py`(SETS RAM리터럴·SECT·CROSS스캔), `dump_sect.py`(SECT 108 i32 구조), `find_cross.py`.
 
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
