@@ -27,7 +27,7 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
 |---|---|---|---|---|
 | `MAT0` | look 행렬 배열 | 0x40B76622 | - | **0x4094f574 ✅** |
 | (AdobeRGB 행렬) | 앵커 | 0x40B7690A | - | 0x4094f882 ✅ |
-| `SLOT` | 프리셋→행렬 idx 매핑 | (descriptor 표) | - | **✅ 아래 표** (빌더 0x40889930) |
+| `SLOT` | 프리셋 이름→행렬 idx 매핑 | (descriptor 표) | - | **✅ 아래 표 (이름까지)** (빌더 0x40889930) |
 | descriptor 표 | CI type→행렬 (FUN_4022A734) | 0x40324ED8 | - | **0x40d48840** (stride 0x40, 14슬롯) ✅ |
 | `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | ⏳ |
 | `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | ⏳ |
@@ -56,35 +56,50 @@ K-S2 Ghidra 디컴파일로 **CI descriptor 빌더를 찾아 descriptor→행렬
 - 빌더에서 `puVar1 = 0x4094f6c4`(= MAT0 base + 0x150). 각 호출의 `matrix_src`가 **전부 MAT0(`0x4094f574`)의
   18바이트 stride 엔트리에 정확히 정렬** → 매핑 확증(랜덤 오프셋이면 18B 경계에 다 맞을 수 없음).
 
-**슬롯 → 행렬 idx 매핑:**
-| slot | dest VA | 행렬 idx | ≈채도(위 표) | curve_cfg | 비고 |
-|---|---|---|---|---|---|
-| 0 | 0x40d48840 | k2 | IDENT | a060 | |
-| 1 | 0x40d48880 | k3 | 1.13 | a060 | |
-| 2 | 0x40d488c0 | k4 | 1.03 | a060 | |
-| 3 | 0x40d48900 | k5 | 1.19 | a060 | |
-| 4 | 0x40d48940 | k6 | 1.20 | a060 | |
-| 5 | 0x40d48980 | k12 | 1.47(강) | a060 | |
-| 6 | 0x40d489c0 | k7 | IDENT | **a07c** | 특수 커브 |
-| 7 | 0x40d48a00 | k8 | IDENT | a060 | param2=k1(0x4094f586) |
-| 8 | 0x40d48a40 | k9 | 0.81(저) | a060 | |
-| 9 | 0x40d48a80 | k10 | 1.06 | a060 | |
-| 10 | 0x40d48ac0 | k11 | 0.66(최저) | a060 | |
-| 11 | 0x40d48b00 | k2 | IDENT | **a07c** | 특수 |
-| 12 | 0x40d48b40 | k2 | IDENT | a060 | param2 특수(0x4094f81c) |
-| 13 | 0x40d48b80 | k9 | 0.81 | **a09c** | 특수 |
+**슬롯(=CI type enum) → 프리셋 이름 → 행렬 idx 매핑 (✅ 이름까지 해독):**
+| slot=CI | 프리셋 이름 | dest VA | 행렬 idx | ≈채도 | curve_cfg | 비고 |
+|---|---|---|---|---|---|---|
+| 0 | **natural** | 0x40d48840 | k2 | IDENT | a060 | |
+| 1 | **bright** | 0x40d48880 | k3 | 1.13 | a060 | |
+| 2 | **portrait** | 0x40d488c0 | k4 | 1.03 | a060 | |
+| 3 | **landscape** | 0x40d48900 | k5 | 1.19 | a060 | |
+| 4 | **vibrant** | 0x40d48940 | k6 | 1.20 | a060 | |
+| 5 | **radiant** | 0x40d48980 | k12 | 1.47(강) | a060 | 최고채도 ↔ radiant ✓ |
+| 6 | **muted** | 0x40d489c0 | k7 | IDENT | **a07c** | 플랫 커브 ↔ muted ✓ |
+| 7 | **bleachBypass** | 0x40d48a00 | k8 | IDENT | a060 | param2=특수행렬(0x4094f586) |
+| 8 | **reversal** | 0x40d48a40 | k9 | 0.81 | a060 | REVERSAL 톤커브는 하류 적용 |
+| 9 | **monochrome** | 0x40d48a80 | k10 | 1.06 | a060 | 흑백화는 하류 desaturate |
+| 10 | **crossProcess** | 0x40d48ac0 | k11 | 0.66 | a060 | cross 변형표 하류 |
+| 11 | (내부) | 0x40d48b00 | k2 | IDENT | **a07c** | 비(非)사용자 CI |
+| 12 | (내부) | 0x40d48b40 | k2 | IDENT | a060 | param2 특수(0x4094f81c) |
+| 13 | (내부) | 0x40d48b80 | k9 | 0.81 | **a09c** | 비사용자 CI |
 
-커브/config 포인터 3종: `a060`=`0x40d06790`(기본), `a07c`=`0x40d067d8`, `a09c`=`0x40d067b4`
-(비기본은 특수 룩 — Bleach Bypass / Reversal Film / Cross Processing 계열 추정).
+커브/config 포인터 3종: `a060`=`0x40d06790`(기본), `a07c`=`0x40d067d8`, `a09c`=`0x40d067b4`.
 
-**남은 1단계(슬롯↔프리셋 이름):** 14슬롯 > 11 사용자 프리셋 → 슬롯 순서 = K-S2 CI type enum 순서.
-단, CI 프리셋 영문 이름 대부분(Natural/Landscape/Vibrant/Radiant/Muted/Reversal/Cross Processing)이
-펌웨어에 **리터럴 ASCII 문자열로 없음** — UI가 리소스/메시지-ID 체계 사용(Bright/Portrait/Bleach/
-Monochrome만 문자열 존재, 0x408b6c00~0x408b8e00 클러스터). 따라서 슬롯↔이름은 descriptor의 메시지-ID
-필드(FUN_4089b290 struct [8..0xf] 중 하나) 또는 프리셋 선택 UI 코드를 추적해야 함 — 정적 이름 매칭 불가.
-채도 특성(k2/7/8 IDENT=중립 프리셋, k12 강=Vibrant류, k11 최저=특수)이 이름 배정의 교차검증 단서.
-재현: Ghidra Java 스크립트 `scratchpad/FindFilm3.java`(빌더 `0x40889930` 디컴파일), DAT 풀 덤프는
-`scratchpad/`의 python. (pentax-rom은 K-1II만 보유했으나 이제 K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2` 보유.)
+## ✅ 슬롯↔이름 해독 (2026-12-17, Ghidra) — 필름룩 SLOT 트랙 완결
+
+**결론: CI type enum = descriptor 배열 인덱스 = 빌더 등록 순서.** 따라서 위 표가 완전한 슬롯↔이름 매핑.
+kpfilms식 룩 패치 시 **프리셋 이름 → MAT0[행렬 idx] (= `0x4094f574 + 18*idx`)** 를 패치:
+natural→[2], bright→[3], portrait→[4], landscape→[5], vibrant→[6], radiant→[12], muted→[7],
+bleachBypass→[8], reversal→[9], monochrome→[10], crossProcess→[11].
+
+**4중 교차검증(가정 없이 확정):**
+1. **CI 이름표 `0x40d0cbb8`** (카메라 자체 WLAN-API 이름 배열, enum 순): 0 natural · 1 bright · 2 portrait ·
+   3 landscape · 4 vibrant · 5 radiant · 6 muted · 7 bleachBypass · 8 reversal · 9 monochrome ·
+   10 crossProcess (11종, Flat 없음). 참조코드 `0x403ae0ec`. (KP enum과 **다름**: KP는 muted@5/radiant@8/mono@11.)
+2. **descriptor 14개 = 연속 배열** `0x40d48840` stride 0x40 (빌더 리터럴 풀 `0x4088a064`~ 확인) →
+   슬롯 번호 = 배열 인덱스.
+3. **CI 서비스 `FUN_40224e94`가 base(0x40d48840)를 상태구조 `state[0x1e]`에 캐시** →
+   하류에서 `descr = state[0x1e] + ci_type*0x40` 로 인덱싱 (리터럴-로드 지점에 `+ci*0x40`이 없던 이유).
+   ∴ ci_type == 배열 인덱스 == 슬롯. (중간 remap 표 없음.)
+4. **KP 대비 +2 행렬 오프셋**: enum 위치가 KP와 동일한 natural/bright/portrait/landscape/vibrant(CI 0~4)의
+   K-S2 행렬 idx가 KP SLOT(0,1,2,3,4)의 정확히 **+2** (k2,k3,k4,k5,k6) — K-S2 MAT0 앞에 2개 추가 행렬이
+   있어 전체가 +2 시프트. 우연 불가.
+의미 정합: radiant=최고채도(1.47), muted=플랫커브(a07c).
+
+재현: `scratchpad/`의 `citable.py`(이름표 덤프), `dumppool.py`(dest 배열), `findlit.py`(descr base 참조),
+Ghidra `FindName.java`(빌더/등록자), `FindRdr2.java`(CI 서비스 `FUN_40224e94` base 캐시 확인).
+K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2`.
 
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
