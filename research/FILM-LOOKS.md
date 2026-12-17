@@ -235,8 +235,16 @@ KPx `kpcurves.py`/`kpfilms.py`를 **확정된 K-S2 주소로 포팅**해 룩 카
 - **검증(filmpack 없이)**: Monochrome 톤테이블(P11.TN 32770B=16385 u16) + STOCK.LK/STOCK.TN + LOOK.BIN +
   FILMS.TXT 생성 성공. **STOCK.LK 첫 워드가 0x409e6b04=77, 150, 29, -43** = 확정 SECT row0(BT.601 YCbCr)과
   바이트 일치 → SECT 주소/KLK1 포맷 정확. Mono 커브는 전형적 흑백 인화(섀도 크러시+하이라이트 롤오프).
-- **전체 film 세트**: 사용자의 `sigma-dp2m-cfw/data/filmpack.bin`(MIT, 모델무관 — KP 빌드와 동일 파일)이
-  있으면 `python3 ks2films.py OUT --pack filmpack.bin --main ks2_main.bin`으로 7개 film 프리셋 생성.
+- **전체 film 세트 — ✅ 생성·검증 완료(2026-12-18)**: `sigma-dp2m-cfw`(shaunsingh, MIT)의 `data/filmpack.bin`
+  (2664536B, magic `D2MP`, 모델무관 — KP 빌드와 동일)만으로 `python3 ks2films.py OUT --pack filmpack.bin
+  --main ks2_main.bin` 실행 → **7개 film(P01/02/03/05/06/07/08) + Monochrome(P11)** 생성.
+  - **cargo/fp 덤프 불필요 확정**: ks2films는 행렬(`cm`)·톤 LUT를 filmpack recipe 레코드에서 직접 읽음(fp/BF
+    프로파일은 build_looks의 별도 kpsets 경로일 뿐). **filmpack.bin 단독으로 충분.**
+  - 매핑: Bright→Gold 200, Portrait→Portra 400, Landscape→Velvia 100, Muted→Pro 400H, Reversal→Kodachrome 64,
+    BleachBypass→Vision3 500T/2383, Radiant→Ektar 100, Mono→Tri-X 400 인화.
+  - 검증 통과: 8개 Pnn.TN 모두 monotone·max≤16383(14bit)·32770B; 8개 Pnn.LK 모두 108 SECT 쓰기 in-range;
+    LOOK.BIN 33 matrix 쓰기 전부 MAT0 윈도우 내; STOCK.TN==펌웨어 TONE 바이트일치; STOCK.LK row0=BT.601.
+  - 출력물은 `research/ks2-looks/KPHB/`에 durable 보관(**gitignore, 커밋 안 함** — 저작권 파생물).
 - **SETS 블렌딩은 gate 처리**: 기본은 matrix+tone+SECT만(SECT 확정). SETS 쓰기는 `--sets BASE1,BASE2`로만
   (후보 0x41060000, **미검증** — 에뮬 천장). TAIL 포인터도 K-S2 미확정이라 `--sets` 없이는 안전하게 생략.
   생성된 룩 파일은 **레포에 커밋 안 함**(상위 정책 동일: 저작권 파생물).

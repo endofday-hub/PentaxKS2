@@ -2,6 +2,8 @@
 research/ks2_main.bin
 *.bin
 !research/qemu-fork/**
+# Generated film-look card files (firmware-derived; never commit — durable local copy only)
+research/ks2-looks/
 # Bulky reference sources (re-fetchable); keep the written ks2.c + patches tracked
 research/qemu-fork/hw-arm-pentax/io.c
 research/qemu-fork/hw-arm-pentax/sensor.c
