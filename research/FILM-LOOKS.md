@@ -31,7 +31,7 @@ kpfilms가 패치하는 **MAT0**(look 행렬 배열)의 K-S2 주소를 **모델 
 | descriptor 표 | CI type→행렬 (FUN_4022A734) | 0x40324ED8 | - | **0x40d48840** (stride 0x40, 14슬롯) ✅ |
 | `GENERATOR` | 톤커브 생성 함수 (armlite 실행) | 0x4032C8DC | 0x402320FC | ⏳ |
 | `REVERSAL` | Reversal 커브 | 0x4032D7BC | - | ⏳ |
-| `TONE` | 16385엔트리 리맵 커브 | 0x40B90CAC | 0x40B346D4 | ⏳(앵커 재시도) |
+| `TONE` | 16385엔트리 리맵 커브 | 0x40B90CAC | 0x40B346D4 | **0x4096111c ✅** (검증) |
 | `SECT` | 108 섹터 계수 | 0x40B9D358 | - | ⏳ |
 | `SETS` | RAM 블렌딩 구조 2개 | 0x41056928/0x41056998 | - | ⏳ |
 | 커브 families 표 | ROM 커브군 포인터 | - | 0x41208AFC | ⏳ |
@@ -100,6 +100,32 @@ bleachBypass→[8], reversal→[9], monochrome→[10], crossProcess→[11].
 재현: `scratchpad/`의 `citable.py`(이름표 덤프), `dumppool.py`(dest 배열), `findlit.py`(descr base 참조),
 Ghidra `FindName.java`(빌더/등록자), `FindRdr2.java`(CI 서비스 `FUN_40224e94` base 캐시 확인).
 K-S2 Ghidra 프로젝트 `~/ghidra_setup/proj/ks2`.
+
+## ✅ TONE 리맵 커브 확정 + CI-develop 파이프라인 지도 (2026-12-17, Ghidra)
+
+**`TONE = 0x4096111c` 검증 완료.** 16385엔트리(0x4001) u16 리맵 LUT, 기본값=14비트 항등 램프(0..16384).
+사용처 확증: `FUN_4022d880`(tone-apply)이 `*(ushort*)(TONE + px*2)`로 픽셀값을 리맵(param_5≠0일 때).
+참조 코드 `0x4022d884`(LDR r7), 리터럴 풀 슬롯 `0x4022e304`. (KP 0x40B90CAC / K-1II 0x40B346D4 대응.)
+
+**CI-develop 파이프라인 진입점 지도** (SECT/SETS/GENERATOR/REVERSAL 추적의 실마리):
+- `FUN_4022df74` — ISP 커브 버퍼 초기화(0x100/0x400 엔트리 복사), `FUN_4022d880`·`FUN_4022d914` 호출.
+- `FUN_4022d880` — **tone-apply**: TONE(0x4096111c) LUT + 동반표 `0x40961054`(≈50/100엔트리)로 8비트화.
+- `FUN_4022d914` — **섹터/컬러 처리**: 3×3 계수블록 `0x408fffc4`(9 i32), 커브 `0x4095c452`(u16 단조) 등.
+- **리터럴 풀 `0x4022e2f8`~`0x4022e32c`**: 이 파이프라인이 쓰는 커브/표 포인터 군집 —
+  `0x4096111c`(TONE), `0x40961054`, `0x408fffa4/c4/e8`·`0x4090000c/24`(3×3 계수 군집), `0x4095c390/452`(단조 커브),
+  `0x40d491a0`·`0x40d0a154`(RAM 워크버퍼 추정). `who_loads.py`로 각 슬롯 로더 PC 확인.
+
+**남은 커브 구조 — 함수레벨 추적 필요(정적 구조 스캔으로는 모호):**
+- `GENERATOR`/`REVERSAL`(ARM 함수, armlite 실행 대상): CI 파라미터→256엔트리 톤커브 생성 함수.
+  KP 0x4032C8DC/0x4032D7BC(0x4023xxxx/0x4032xxxx 코드역). K-S2는 CI 파라미터 처리 경로를 추적해 식별해야 함
+  (armlite 호출규약: `gen(r0=0, r1=out256, r2=params{<IiiiiBxxxI: mode,s1,s2,...,0x2000})`).
+- `SECT`(108 i32 섹터계수): `FUN_4022d914`의 3×3 계수군이 후보지만 `0x408fffa4` 인접역이 ASCII 문자열과 혼재 →
+  108연속 i32 경계를 코드루프로 확정해야 함.
+- `SETS`(RAM 블렌딩 2개, KP 0x41056928/998): 0x41xxxxxx = 이미지 밖 RAM → 초기화 코드에서만 K-S2 주소 확인 가능.
+- `CROSS_TABLES`(크로스 포인터표): 미착수.
+
+재현: `scan_tone.py`(TONE 단조스캔), `check_tone.py`(검증), `find_toneldr.py`/`who_loads.py`(로더 PC),
+Ghidra `FindDev.java`/`FindDev2.java`(FUN_4022df74/d880/d914 디컴파일).
 
 ### (참고) 프리셋 매핑(SLOT) 일반 주의
 K-S2 Custom Image는 11종(Flat 없음): Bright, Natural, Portrait, Landscape, Vibrant, Radiant,
