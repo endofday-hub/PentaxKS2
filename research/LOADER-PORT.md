@@ -55,12 +55,45 @@
   펌웨어 DDR 리전/할당 테이블 파싱 또는 런타임 덤프 필요 — 이는 소스 확보 후 포팅 단계에서 하는 게 맞음.
 
 ### 4) L2 캐시 정리 (kphb_l2 등가물)
-- K-S2 MPCore/L2C(PL310)는 `0xF8000000` 영역(machine.c io-f8 "MPCore, L2C"). 적재 코드 가시화를 위한 cache-clean
-  함수가 여기 레지스터를 씀. 정확한 함수 주소는 추가 RE 필요(정적 0xF8 리터럴 스캔은 노이즈 많아 미수렴). 사소 앵커.
+- KP CMD.TXT 확인: `kphb_l2 → 0x403124a0` (KP L2-clean 함수). K-S2 등가 함수가 CMD.TXT 재작성에 필요한 **유일한
+  구체 주소 앵커**. K-S2 MPCore/L2C(PL310)는 `0xF8000000` 영역(machine.c io-f8 "MPCore, L2C"). 정확한 함수는
+  추가 RE 필요(정적 0xF8 리터럴 스캔 노이즈 많아 미수렴). 글루 재구성 단계에서 해소하면 됨.
+
+## 🔑 업스트림 확인 결과 (2026-12-18, t6n55-bot/KPx@main 클론)
+업스트림 레포 전체 파일 = python 도구(`tools/{armlite,build_looks,kpcurves,kpfilms,kplut,kpsets}.py`) + 웹빌더 +
+**`web/kp-card.zip`**. zip에 **컴파일된 KP 바이너리만** 들어있음(소스 전무):
+- `2-setup/KPHB/`: `LOADER.BIN`(12288B), `AGENT.KPH`(51360B), `MENU.KPH`(31204B), `PATCHER.KPH`(10108B),
+  `APPS/LVHIST.KPH`, `CMD.TXT`, `APPS.INI`, `MODS.OFF` — 전부 **KP ARM 기계어, 소스 없음**.
+- `2-setup/script/startup.ttl` + `CMD.TXT` = **텍스트 글루**(로더 런치 메커니즘 전모를 드러냄).
+
+### KP 런치 메커니즘 (startup.ttl → 디버그 셸)
+```
+sendln "SYS_mm file"
+sendln "SYS_rcftb C:\KPHB\LOADER.BIN 0x48F00000 0x4000"   # 카드파일 → RAM 0x48F00000 적재
+sendln "SYS_rcf  C:\KPHB\CMD.TXT"                          # 이름→주소 심볼 등록
+sendln "kphb_l2"    # CMD.TXT 등록: kphb_l2 → 0x403124a0 (KP L2 clean)
+sendln "kphb_go"    # CMD.TXT 등록: kphb_go → 0x48f00000 (적재된 LOADER.BIN 진입)
+```
+→ `kphb_l2`/`kphb_go`는 펌웨어 심볼이 아니라 **CMD.TXT로 런타임 등록**되는 셸 명령. 로더가 의존하는 **펌웨어
+원시명령은 `SYS_mm`/`SYS_rcftb`/`SYS_rcf` 3개뿐**. `FUN_404368e0`이 실행하는 TTL 매크로(`sendln`/`mpause`)가
+이 명령들을 셸로 흘려보냄.
+
+### K-S2 디버그 셸 명령 인벤토리 (이미지 `@?shell_*` 등록 문자열)
+- **`sendln`/`mpause` 존재**(0x40526ebc/0x40526e88) → K-S2에도 TTL 매크로 인터프리터 내장 ✅.
+- **KP 로더 원시명령 `SYS_rcftb`/`SYS_rcf`/`SYS_mm`는 정적 이미지에 부재** ❌.
+- 대신 K-S2는 **파일 I/O 셸 명령 다수**: `MED_fopen/fread/fwrite/fclose/fexist/finfo/mread/mwrite/copy/mkdir/rm`,
+  메모리계 `CPU_DPRead`/`DPU_PortRead`, 그리고 **`SYS_reg`(@shell_SYS_reg)·`SYS_relc`·`SYS_crash`·`SYS_osdump`**.
+- **글루 재설계 경로**: `SYS_rcftb`(일괄 적재) 등가물을 `MED_fopen`+`MED_fread`/`MED_mwrite`로 구성하고,
+  `SYS_rcf CMD.TXT`(심볼 등록) 등가물로 **`SYS_reg`**(이름→주소 등록) 사용 후 이름 호출로 점프. 단 `SYS_reg`의
+  정확한 시맨틱(이름→주소 등록·호출 여부)과 `MED_fread`가 임의 RAM 주소로 읽는지는 핸들러 디컴파일 필요.
+- **⚠ 중대 caveat**: `SYS_rcftb/rcf/mm` 부재가 "K-S2엔 없다"인지 "개발자모드/디버그 오버레이에서만 등록"인지
+  정적으로 단정 불가(해시·동적 등록 가능성). KP 이미지 대조 불가(레포에 fw 없음) → **최종 확인은 언락된 실기에서
+  셸 명령 목록 확인 필요**.
 
 ## ⛔ 하드 블로커 (이 환경에서 완결 불가)
-1. **업스트림 KPx 로더 소스 부재**: `AGENT/MENU/PATCHER` ARM 소스(또는 .ttl)가 이 레포에 없음. 재작성하려면
-   t6n55-bot/KPx(및 sinu0/pentax-kp-fw) 로더 소스가 필요.
+1. **업스트림에 로더 소스 전무 — 확정(위 "업스트림 확인 결과")**: `LOADER/AGENT/MENU/PATCHER`는 KP ARM
+   바이너리로만 배포됨. K-S2 포팅 = 이 100KB+ KP 기계어를 **디스어셈블→K-S2 주소로 재작성**(소스 없이). 글루
+   (startup.ttl/CMD.TXT)조차 K-S2는 다른 원시명령(`MED_*`+`SYS_reg`) 위에서 **재구성** 필요.
 2. **실기 테스트 부재**: 에뮬레이터는 develop 파이프라인·AF·SRIC 하드웨어 미모델링으로 CameraController에서 정지 →
    로더 실행을 라이브로 검증 불가(필름룩 SETS와 동일 천장). 로더 검증엔 실제 K-S2 필요.
 3. **브릭/프리즈 위험**: 잘못된 주소 호출 시 KP에서도 멈춤(배터리 분리) 사례. 미검증 기종(K-S2)은 위험 더 큼 →
