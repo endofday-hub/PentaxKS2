@@ -6,7 +6,7 @@ E="$HOME/ks2port/pentax-rom/prime-iv/emulator"
 QEMU="$Q/qemu-system-arm"
 PLUGIN="$Q/contrib/plugins/libk1hle.so"
 WATCH="$Q/contrib/plugins/libsetswatch.so"
-U="/mnt/c/Users/KyungheeKwon/orca/projects/PentaxKS2/research/ks2-unlock-once"
+U="${KS2_REPO:-/path/to/PentaxKS2}/research/ks2-unlock-once"
 CON="$B/console-trace.txt"
 TLOG="$B/setswatch.log"
 

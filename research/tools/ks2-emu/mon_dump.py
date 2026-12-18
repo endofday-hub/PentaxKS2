@@ -42,7 +42,7 @@ s.close()
 def rd(path):
     with open(path, "rb") as fp: return fp.read()
 
-main = rd("/mnt/c/Users/KyungheeKwon/orca/projects/PentaxKS2/research/ks2_main.bin")
+main = rd(os.environ.get("KS2_MAIN", "research/ks2_main.bin"))
 head = rd(os.path.join(OUT, "head40.bin"))
 ram  = rd(os.path.join(OUT, "ram.bin"))
 
